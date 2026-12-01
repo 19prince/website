@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 19 Prince
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <template id="layout" inherit_id="website.layout" priority="110">
+        <!-- 3rd-party scripts follow the External media choice, Google tag
+             hosts Analytics or Advertising: this module's watcher is loaded
+             whatever the choice (core's copy reads the general `optional`
+             flag and is skipped once it is set). -->
+        <xpath
+            expr="//t[script[@src='/website/static/src/js/content/cookie_watcher.js']]"
+            position="attributes"
+        >
+            <attribute
+                name="t-if"
+            >website and website.cookies_bar and website.block_third_party_domains
+                 and not editable and not translatable
+                 and not request.env.user.has_group('website.group_website_restricted_editor')</attribute>
+        </xpath>
+        <xpath
+            expr="//script[@src='/website/static/src/js/content/cookie_watcher.js']"
+            position="attributes"
+        >
+            <attribute
+                name="src"
+            >/website_cookies_bar_categories/static/src/js/cookie_watcher.js</attribute>
+        </xpath>
+        <!-- Core's Google tag and its consent script are removed: core
+             grants the ad consent types with analytics, and its cookies bar
+             widget swaps #tracking_code_config at runtime. -->
+        <xpath expr="//script[@id='tracking_code']" position="replace" />
+        <xpath expr="//script[@id='tracking_code_config']" position="replace" />
+        <!-- Consent Mode defaults first thing in <head>, before any Google
+             Tag Manager snippet (website custom code, OCA
+             website_google_tag_manager, ...): GTM treats unset consent as
+             granted. gtag.js (Odoo's Google Analytics field) is loaded by
+             this script only after consent. -->
+        <xpath expr="//head/meta[@charset]" position="after">
+            <script
+                t-if="not editable and (website.cookies_bar or website.google_analytics_key)"
+                id="tracking_code_consent"
+            >
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                (function () {
+                    var gaId = <t
+                t-out="json.dumps(website.google_analytics_key or None)"
+            />;
+                    var choice = <t
+                t-out="json.dumps(website._get_cookie_categories())"
+            />;
+                    var askAds = <t
+                t-out="json.dumps(bool(website.cookies_bar_ask_ads))"
+            />;
+                    var loaded = false;
+                    // What the loaded tags were last allowed to do.
+                    var granted = {analytics: false, ads: false};
+                    var isGtm = Boolean(gaId) &amp;&amp; gaId.indexOf('GTM-') === 0;
+                    gtag('consent', 'default', {
+                        ad_storage: 'denied',
+                        ad_user_data: 'denied',
+                        ad_personalization: 'denied',
+                        analytics_storage: 'denied',
+                    });
+                    function loadTag() {
+                        if (loaded || !gaId) {
+                            return;
+                        }
+                        loaded = true;
+                        var url;
+                        if (isGtm) {
+                            // Google Tag Manager container (as Odoo 20 allows
+                            // in this field), loaded only after consent: none
+                            // of its tags runs before the visitor chooses.
+                            dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+                            url = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(gaId);
+                        } else {
+                            // Queued after the consent update, so the first
+                            // page view is built with the granted state.
+                            // Not sent for Google Tag Manager: a queued 'js'
+                            // command stops the container's non-Google tags.
+                            gtag('js', new Date());
+                            gtag('config', gaId);
+                            url = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
+                        }
+                        var el = document.createElement('script');
+                        el.async = true;
+                        // Core's 3rd-party script watcher overrides `src` and
+                        // keeps the original setter as `_src`. The consent
+                        // cookie is written after the choice events, so the
+                        // watcher would still block the tag: bypass it.
+                        if ('_src' in HTMLScriptElement.prototype) {
+                            el._src = url;
+                        } else {
+                            el.src = url;
+                        }
+                        document.head.appendChild(el);
+                    }
+                    function removeGaCookies() {
+                        var parts = location.hostname.split('.');
+                        document.cookie.split('; ').forEach(function (pair) {
+                            var name = pair.split('=')[0];
+                            if (name !== '_ga' &amp;&amp; name.indexOf('_ga_') !== 0) {
+                                return;
+                            }
+                            document.cookie = name + '=; Max-Age=0; path=/';
+                            for (var i = 0; i &lt; parts.length - 1; i++) {
+                                document.cookie = name + '=; Max-Age=0; path=/; domain=.' + parts.slice(i).join('.');
+                            }
+                        });
+                    }
+                    function apply(c) {
+                        var analytics = Boolean(c &amp;&amp; c.analytics);
+                        // Advertising only if the site asks for it, the
+                        // visitor said yes, and the browser sends no Global
+                        // Privacy Control opt-out.
+                        var ads = askAds &amp;&amp; Boolean(c &amp;&amp; c.ads) &amp;&amp; !navigator.globalPrivacyControl;
+                        if (gaId &amp;&amp; !isGtm) {
+                            // Stops new hits when nothing is granted. Hits
+                            // gtag.js queued before may still flush.
+                            window['ga-disable-' + gaId] = !(analytics || ads);
+                        }
+                        // Also read by Google tags in Google Tag Manager.
+                        gtag('consent', 'update', {
+                            analytics_storage: analytics ? 'granted' : 'denied',
+                            ad_storage: ads ? 'granted' : 'denied',
+                            ad_user_data: ads ? 'granted' : 'denied',
+                            ad_personalization: ads ? 'granted' : 'denied',
+                        });
+                        if (!analytics) {
+                            removeGaCookies();
+                        }
+                        // Withdrawal: tags that already ran (a Google Tag
+                        // Manager container and what it loaded, such as ad
+                        // pixels) can't be stopped in place. Reload, so the
+                        // page starts again under the new choice. The cookies
+                        // bar stores the choice before this timer fires.
+                        if (loaded &amp;&amp; ((granted.analytics &amp;&amp; !analytics) || (granted.ads &amp;&amp; !ads))) {
+                            setTimeout(function () { location.reload(); });
+                            return;
+                        }
+                        granted = {analytics: analytics, ads: ads};
+                        if (analytics || ads) {
+                            loadTag();
+                        }
+                    }
+                    if (choice &amp;&amp; (choice.analytics || choice.ads)) {
+                        apply(choice);
+                    }
+                    document.addEventListener('cookieCategoriesChanged', function (ev) {
+                        apply(ev.detail);
+                    });
+                })();
+            </script>
+        </xpath>
+    </template>
+
+    <!-- Moved into the cookies bar by cookies_bar.esm.js. Kept outside the
+         bar's editable content so website editor changes don't drop it. -->
+    <template id="cookies_bar_categories" inherit_id="website.cookies_bar">
+        <xpath expr="//div[@id='website_cookies_bar']" position="after">
+            <t
+                t-set="cookies_bar_categories"
+                t-value="website.cookies_bar and website._get_cookies_bar_categories_shown()"
+            />
+            <div
+                t-if="cookies_bar_categories"
+                id="o_website_cookies_bar_categories"
+                class="d-none"
+            >
+                <span
+                    t-if="'ads' in cookies_bar_categories"
+                    class="o_website_cookies_bar_categories_ads_notice pe-1"
+                >This includes advertising cookies. You can choose under Customize.</span>
+                <a
+                    href="#"
+                    role="button"
+                    class="o_website_cookies_bar_categories_customize"
+                    aria-expanded="false"
+                    aria-controls="o_website_cookies_bar_categories_form"
+                >Customize</a>
+                <div
+                    id="o_website_cookies_bar_categories_form"
+                    class="o_website_cookies_bar_categories_form o_colored_level o_cc o_cc1 d-none"
+                >
+                    <div class="container pb16">
+                        <p
+                            class="fw-bold mb-2"
+                        >Choose which optional cookies we may use:</p>
+                        <div
+                            t-if="'analytics' in cookies_bar_categories"
+                            class="form-check form-switch mb-2"
+                        >
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="o_website_cookies_bar_categories_analytics"
+                                name="analytics"
+                            />
+                            <label
+                                class="form-check-label"
+                                for="o_website_cookies_bar_categories_analytics"
+                            >
+                                <strong>Analytics.</strong>
+                                <t
+                                    t-if="website.cookies_bar_analytics_text"
+                                    t-out="website.cookies_bar_analytics_text"
+                                />
+                                <t t-else="">
+                                    Count visits, see which pages and campaigns bring visitors, and remember things like recently viewed products<t
+                                    t-if="website.google_analytics_key"
+                                > (Google Analytics)</t>.
+                                </t>
+                            </label>
+                        </div>
+                        <div
+                            t-if="'ads' in cookies_bar_categories"
+                            class="form-check form-switch mb-2"
+                        >
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="o_website_cookies_bar_categories_ads"
+                                name="ads"
+                            />
+                            <label
+                                class="form-check-label"
+                                for="o_website_cookies_bar_categories_ads"
+                            >
+                                <strong>Advertising.</strong>
+                                <t
+                                    t-if="website.cookies_bar_ads_text"
+                                    t-out="website.cookies_bar_ads_text"
+                                />
+                                <t
+                                    t-else=""
+                                >Measure and personalize our ads, including on Google services.</t>
+                                <small
+                                    class="o_website_cookies_bar_categories_gpc d-none text-muted"
+                                > Off: your browser sends a Global Privacy Control signal.</small>
+                            </label>
+                        </div>
+                        <div
+                            t-if="'media' in cookies_bar_categories"
+                            class="form-check form-switch mb-2"
+                        >
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="o_website_cookies_bar_categories_media"
+                                name="media"
+                            />
+                            <label
+                                class="form-check-label"
+                                for="o_website_cookies_bar_categories_media"
+                            >
+                                <strong>External media.</strong>
+                                <t
+                                    t-if="website.cookies_bar_media_text"
+                                    t-out="website.cookies_bar_media_text"
+                                />
+                                <t
+                                    t-else=""
+                                >Show content from other sites, such as videos and maps. Those sites may set their own cookies.</t>
+                            </label>
+                        </div>
+                        <a
+                            href="#"
+                            role="button"
+                            class="o_website_cookies_bar_categories_save btn btn-primary btn-sm"
+                        >Save choices</a>
+                    </div>
+                </div>
+            </div>
+        </xpath>
+    </template>
+</odoo>

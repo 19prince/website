@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 19 Prince
+     License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="res_config_settings_view_form" model="ir.ui.view">
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="website.res_config_settings_view_form" />
+        <field name="arch" type="xml">
+            <field name="google_analytics_key" position="attributes">
+                <attribute name="placeholder">G-XXXXXXXXXX or GTM-XXXXXXX</attribute>
+            </field>
+            <xpath
+                expr="//setting[@id='website_cookies_bar_setting']/field[@name='website_cookies_bar']"
+                position="after"
+            >
+                <div
+                    class="alert alert-warning mt-2 mb-0"
+                    role="alert"
+                    invisible="website_cookies_bar or not google_analytics_key"
+                >
+                    Without the cookies bar, visitors are not asked for consent,
+                    so Google Analytics receives no data.
+                </div>
+                <div class="content-group mt-2" invisible="not website_cookies_bar">
+                    <div>
+                        <field name="website_cookies_bar_ask_ads" />
+                        <label
+                            class="o_light_label"
+                            string="Ask for advertising consent"
+                            for="website_cookies_bar_ask_ads"
+                        />
+                    </div>
+                    <div>
+                        <small class="text-muted">
+                            Only for websites using Google Ads or remarketing.
+                            Otherwise Google advertising consent is never granted.
+                        </small>
+                    </div>
+                    <div class="mt-2">
+                        <small class="text-muted">
+                            Category texts shown to visitors. Leave empty for the defaults.
+                            Name the services each category enables.
+                        </small>
+                    </div>
+                    <div class="row mt-1">
+                        <label
+                            class="col-lg-4 o_light_label"
+                            string="Analytics"
+                            for="website_cookies_bar_analytics_text"
+                        />
+                        <field
+                            name="website_cookies_bar_analytics_text"
+                            class="col-lg-8"
+                            placeholder="Count visits, see which pages and campaigns bring visitors..."
+                        />
+                    </div>
+                    <div class="row" invisible="not website_cookies_bar_ask_ads">
+                        <label
+                            class="col-lg-4 o_light_label"
+                            string="Advertising"
+                            for="website_cookies_bar_ads_text"
+                        />
+                        <field
+                            name="website_cookies_bar_ads_text"
+                            class="col-lg-8"
+                            placeholder="Measure and personalize our ads, including on Google services."
+                        />
+                    </div>
+                    <div class="row" invisible="not website_block_third_party_domains">
+                        <label
+                            class="col-lg-4 o_light_label"
+                            string="External media"
+                            for="website_cookies_bar_media_text"
+                        />
+                        <field
+                            name="website_cookies_bar_media_text"
+                            class="col-lg-8"
+                            placeholder="Show content from other sites, such as videos and maps..."
+                        />
+                    </div>
+                </div>
+            </xpath>
+        </field>
+    </record>
+</odoo>

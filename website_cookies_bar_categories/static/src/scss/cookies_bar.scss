@@ -1,0 +1,21 @@
+// Copyright 2026 19 Prince
+// License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
+
+// Equal-width columns: every choice button is as wide as the widest one,
+// whatever the translation.
+.o_website_cookies_bar_categories_choices {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: map-get($spacers, 2);
+
+    > .btn {
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    @include media-breakpoint-down(sm) {
+        display: grid;
+        grid-auto-flow: row;
+    }
+}
